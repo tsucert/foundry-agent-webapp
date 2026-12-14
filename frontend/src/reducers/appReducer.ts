@@ -27,6 +27,16 @@ export const appReducer = (state: AppState, action: AppAction): AppState => {
         },
       };
 
+    case 'AUTH_LOCAL_DEV':
+      return {
+        ...state,
+        auth: {
+          status: 'authenticated',
+          user: null,
+          error: null,
+        },
+      };
+
     case 'AUTH_TOKEN_EXPIRED':
       return {
         ...state,

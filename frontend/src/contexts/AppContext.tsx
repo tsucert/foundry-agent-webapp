@@ -4,6 +4,7 @@ import { useMsal } from '@azure/msal-react';
 import type { AppState, AppAction } from '../types/appState';
 import { initialAppState } from '../types/appState';
 import { appReducer } from '../reducers/appReducer';
+import { localDevNoAuth } from '../config/authMode';
 
 interface AppContextValue {
   state: AppState;
@@ -68,18 +69,9 @@ const reducerWithLogging = (state: AppState, action: AppAction): AppState => {
   return nextState;
 };
 
-export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+function useLoggedAppState() {
   const [state, dispatch] = useReducer(reducerWithLogging, initialAppState);
-  const { accounts } = useMsal();
 
-  // Initialize auth state from MSAL
-  useEffect(() => {
-    if (accounts.length > 0) {
-      dispatch({ type: 'AUTH_INITIALIZED', user: accounts[0] });
-    }
-  }, [accounts]);
-
-  // Dev mode: Log when provider mounts and unmounts
   useEffect(() => {
     devLogger.log('🚀 AppProvider initialized');
     return () => {
@@ -87,14 +79,47 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     };
   }, []);
 
-  // Memoize context value to prevent unnecessary re-renders
   const contextValue = useMemo(() => ({ state, dispatch }), [state, dispatch]);
+  return { state, dispatch, contextValue };
+}
+
+/** Local dev: no Entra session. The API uses the machine's az login credential. */
+const LocalDevProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { dispatch, contextValue } = useLoggedAppState();
+
+  useEffect(() => {
+    dispatch({ type: 'AUTH_LOCAL_DEV' });
+  }, [dispatch]);
 
   return (
     <AppContext.Provider value={contextValue}>
       {children}
     </AppContext.Provider>
   );
+};
+
+const MsalAppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { dispatch, contextValue } = useLoggedAppState();
+  const { accounts } = useMsal();
+
+  useEffect(() => {
+    if (accounts.length > 0) {
+      dispatch({ type: 'AUTH_INITIALIZED', user: accounts[0] });
+    }
+  }, [accounts, dispatch]);
+
+  return (
+    <AppContext.Provider value={contextValue}>
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  if (localDevNoAuth) {
+    return <LocalDevProvider>{children}</LocalDevProvider>;
+  }
+  return <MsalAppProvider>{children}</MsalAppProvider>;
 };
 
 /**

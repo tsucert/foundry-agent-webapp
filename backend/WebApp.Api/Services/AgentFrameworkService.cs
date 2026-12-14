@@ -7,6 +7,8 @@ using OpenAI.Files;
 using OpenAI.Responses;
 using Microsoft.Identity.Client;
 using Microsoft.Identity.Web;
+using System.ClientModel;
+using System.ClientModel.Primitives;
 using System.Runtime.CompilerServices;
 using WebApp.Api.Models;
 
@@ -42,6 +44,13 @@ public class AgentFrameworkService : IDisposable
     private readonly string? _managedIdentityClientId;
     private readonly bool _useObo;
     private readonly TokenCredential _fallbackCredential;
+    /// <summary>
+    /// When true, responses are posted to
+    /// {project}/agents/{agent}/endpoint/protocols/openai/responses.
+    /// Managed harness agents reject the project /openai/v1/responses route.
+    /// Set with AI_AGENT_INVOKE_ROUTE=agent.
+    /// </summary>
+    private readonly bool _invokeViaAgentEndpoint;
 
     // Agent metadata cache (static - shared across requests)
     private static ProjectsAgentVersion? s_cachedAgentVersion;
@@ -78,6 +87,8 @@ public class AgentFrameworkService : IDisposable
 
         _agentId = configuration["AI_AGENT_ID"]
             ?? throw new InvalidOperationException("AI_AGENT_ID is not configured");
+
+        _invokeViaAgentEndpoint = IsAgentEndpointRoute(configuration["AI_AGENT_INVOKE_ROUTE"]);
 
         _configuredAgentVersion = string.IsNullOrWhiteSpace(configuration["AI_AGENT_VERSION"])
             ? null
@@ -329,11 +340,10 @@ public class AgentFrameworkService : IDisposable
         var resolvedAgent = await GetAgentAsync(cancellationToken);
         var resolvedVersion = _configuredAgentVersion ?? resolvedAgent.Version;
 
-        // Always bind to conversation — the conversation maintains MCP approval state
-        ProjectResponsesClient responsesClient
-            = GetProjectClient().ProjectOpenAIClient.GetProjectResponsesClientForAgent(
-                new AgentReference(_agentId, resolvedVersion),
-                conversationId);
+        // Always bind to conversation — the conversation maintains MCP approval state.
+        // Harness agents must be called on the agent endpoint; the URL selects the agent,
+        // and the client default conversation id is what the harness requires.
+        ProjectResponsesClient responsesClient = CreateResponsesClient(conversationId, resolvedVersion);
 
         // If continuing from MCP approval, add approval response items
         // Don't set PreviousResponseId — the API rejects it with conversation binding,
@@ -824,7 +834,7 @@ public class AgentFrameworkService : IDisposable
             }
 
             ProjectConversation conversation
-                = await GetProjectClient().ProjectOpenAIClient.GetProjectConversationsClient().CreateProjectConversationAsync(
+                = await GetConversationsClient().CreateProjectConversationAsync(
                     conversationOptions,
                     cancellationToken);
 
@@ -863,8 +873,11 @@ public class AgentFrameworkService : IDisposable
             var conversations = new List<ConversationSummary>();
             // Fetch limit+1 to detect if more conversations exist beyond the requested page
             var fetchLimit = limit + 1;
-            await foreach (var conv in GetProjectClient().ProjectOpenAIClient.GetProjectConversationsClient().GetProjectConversationsAsync(
-                new AgentReference(_agentId, resolvedVersion), cancellationToken: cancellationToken))
+            AgentReference? agentFilter = _invokeViaAgentEndpoint
+                ? null
+                : new AgentReference(_agentId, resolvedVersion);
+            await foreach (var conv in GetConversationsClient().GetProjectConversationsAsync(
+                agentFilter, cancellationToken: cancellationToken))
             {
                 conversations.Add(new ConversationSummary
                 {
@@ -903,7 +916,7 @@ public class AgentFrameworkService : IDisposable
             var messages = new List<ConversationMessageInfo>();
 
             // Filter to message items only
-            await foreach (var item in GetProjectClient().ProjectOpenAIClient.GetProjectConversationsClient().GetProjectConversationItemsAsync(
+            await foreach (var item in GetConversationsClient().GetProjectConversationItemsAsync(
                 conversationId, itemKind: AgentResponseItemKind.Message, cancellationToken: cancellationToken))
             {
                 var responseItem = item.AsResponseResultItem();
@@ -1198,6 +1211,140 @@ public class AgentFrameworkService : IDisposable
 
         _logger.LogInformation("CleanupUploadedFiles: deleted={Deleted} failed={Failed}", deleted, failed);
         return new UploadedFilesCleanupResult(deleted, failed);
+    }
+
+    private Uri AgentProtocolEndpoint() =>
+        new($"{_agentEndpoint.TrimEnd('/')}/agents/{Uri.EscapeDataString(_agentId)}/endpoint/protocols/openai/");
+
+    private ProjectConversationsClient GetConversationsClient()
+    {
+        if (!_invokeViaAgentEndpoint)
+            return GetProjectClient().ProjectOpenAIClient.GetProjectConversationsClient();
+
+        var clientOptions = new ProjectOpenAIClientOptions
+        {
+            Endpoint = AgentProtocolEndpoint()
+        };
+        clientOptions.AddPolicy(new ApiVersionQueryPolicy(), PipelinePosition.BeforeTransport);
+
+        var openAIClient = new ProjectOpenAIClient(
+            new BearerTokenPolicy(CreateTokenProvider(), "https://ai.azure.com/.default"),
+            clientOptions);
+        return openAIClient.GetProjectConversationsClient();
+    }
+
+    private static bool IsAgentEndpointRoute(string? route) =>
+        string.Equals(route, "agent", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(route, "harness", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Prompt agents are invoked with an agent reference on the project responses client.
+    /// Managed harness agents only accept
+    /// {project}/agents/{agent}/endpoint/protocols/openai/responses, so the endpoint is set
+    /// directly and the client must not rewrite it to /openai/v1.
+    /// </summary>
+    private ProjectResponsesClient CreateResponsesClient(string conversationId, string? resolvedVersion)
+    {
+        if (!_invokeViaAgentEndpoint)
+        {
+            return GetProjectClient().ProjectOpenAIClient.GetProjectResponsesClientForAgent(
+                new AgentReference(_agentId, resolvedVersion),
+                conversationId);
+        }
+
+        var protocolEndpoint = AgentProtocolEndpoint();
+
+        _logger.LogInformation("Using agent endpoint route: {Endpoint}", protocolEndpoint);
+
+        var clientOptions = new ProjectResponsesClientOptions
+        {
+            Endpoint = protocolEndpoint
+        };
+        // The project client adds this query itself. A direct endpoint does not.
+        clientOptions.AddPolicy(new ApiVersionQueryPolicy(), PipelinePosition.BeforeTransport);
+
+        return new ProjectResponsesClient(
+            CreateTokenProvider(),
+            clientOptions,
+            defaultAgent: null,
+            defaultConversationId: conversationId);
+    }
+
+    private AuthenticationTokenProvider CreateTokenProvider()
+    {
+        TokenCredential credential = _fallbackCredential;
+        if (_useObo)
+        {
+            var userToken = ExtractBearerToken()
+                ?? throw new InvalidOperationException("OBO requires bearer token");
+            credential = CreateOboCredential(userToken);
+        }
+
+        return new CredentialAuthenticationTokenProvider(credential);
+    }
+
+    private sealed class CredentialAuthenticationTokenProvider : AuthenticationTokenProvider
+    {
+        private static readonly string[] Scopes = ["https://ai.azure.com/.default"];
+        private readonly TokenCredential _credential;
+
+        public CredentialAuthenticationTokenProvider(TokenCredential credential) => _credential = credential;
+
+        public override GetTokenOptions? CreateTokenOptions(IReadOnlyDictionary<string, object> properties) =>
+            new(properties);
+
+        public override AuthenticationToken GetToken(GetTokenOptions options, CancellationToken cancellationToken)
+        {
+            AccessToken token = _credential.GetToken(new TokenRequestContext(Scopes), cancellationToken);
+            return ToAuthenticationToken(token);
+        }
+
+        public override async ValueTask<AuthenticationToken> GetTokenAsync(
+            GetTokenOptions options,
+            CancellationToken cancellationToken)
+        {
+            AccessToken token = await _credential.GetTokenAsync(
+                new TokenRequestContext(Scopes),
+                cancellationToken).ConfigureAwait(false);
+            return ToAuthenticationToken(token);
+        }
+
+        private static AuthenticationToken ToAuthenticationToken(AccessToken token) =>
+            new(token.Token, "Bearer", token.ExpiresOn, token.RefreshOn);
+    }
+
+    private sealed class ApiVersionQueryPolicy : PipelinePolicy
+    {
+        private const string ApiVersion = "v1";
+
+        public override void Process(PipelineMessage message, IReadOnlyList<PipelinePolicy> pipeline, int currentIndex)
+        {
+            AddApiVersion(message);
+            ProcessNext(message, pipeline, currentIndex);
+        }
+
+        public override ValueTask ProcessAsync(
+            PipelineMessage message,
+            IReadOnlyList<PipelinePolicy> pipeline,
+            int currentIndex)
+        {
+            AddApiVersion(message);
+            return ProcessNextAsync(message, pipeline, currentIndex);
+        }
+
+        private static void AddApiVersion(PipelineMessage message)
+        {
+            var uri = message.Request.Uri;
+            if (uri is null || uri.Query.Contains("api-version=", StringComparison.Ordinal))
+                return;
+
+            var builder = new UriBuilder(uri);
+            var query = builder.Query.TrimStart('?');
+            builder.Query = string.IsNullOrEmpty(query)
+                ? $"api-version={ApiVersion}"
+                : $"{query}&api-version={ApiVersion}";
+            message.Request.Uri = builder.Uri;
+        }
     }
 
     public void Dispose()

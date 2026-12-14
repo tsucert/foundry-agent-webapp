@@ -75,6 +75,17 @@ describe('appReducer', () => {
     });
   });
 
+  describe('AUTH_LOCAL_DEV', () => {
+    it('authenticates without an Entra account', () => {
+      const state = createInitialState();
+      const result = appReducer(state, { type: 'AUTH_LOCAL_DEV' });
+
+      expect(result.auth.status).toBe('authenticated');
+      expect(result.auth.user).toBeNull();
+      expect(result.auth.error).toBeNull();
+    });
+  });
+
   describe('AUTH_TOKEN_EXPIRED', () => {
     it('sets status to unauthenticated', () => {
       const state = createInitialState();

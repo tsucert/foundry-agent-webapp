@@ -198,6 +198,7 @@ azd env set AI_AGENT_ID <agent-name>
 - **Message Actions** — Copy, regenerate, edit, and rate responses
 - **Rich Input** — Voice dictation, drag-and-drop files, keyboard shortcuts
 - **Conversation Management** — History sidebar, search, export as Markdown
+- **Open an existing conversation** — `/?conversation=<id>` loads that Foundry conversation (including a first message already written by Flow) and keeps every later reply on the same id. `conversationId` is accepted as an alias. Sign-in preserves the id across the Entra redirect.
 - **Resilience** — Auto-retry with recovery, message queueing during streaming
 - **Tool Visualization** — See when the agent searches files, runs code, or calls tools
 
@@ -212,6 +213,28 @@ See [`frontend/README.md`](frontend/README.md) for the full feature list.
   persist until deleted. The in-app **Settings → Uploaded files** panel lists
   the count/size of files previously uploaded by this app and offers a
   one-click cleanup; operators can also purge via the Foundry portal.
+
+## Local Foundry agent without an Entra app
+
+The Entra app is only the browser sign-in. In Development, set these and the API calls Foundry with the identity from `az login`:
+
+`frontend/.env.local`
+
+```
+VITE_LOCAL_DEV_NO_AUTH=true
+```
+
+`backend/WebApp.Api/.env`
+
+```
+LOCAL_DEV_NO_AUTH=true
+AI_AGENT_ENDPOINT=https://<resource>.services.ai.azure.com/api/projects/<project>
+AI_AGENT_ID=<agent name>
+# agent for a managed harness agent; omit for a prompt agent on the project responses route
+AI_AGENT_INVOKE_ROUTE=agent
+```
+
+`LOCAL_DEV_NO_AUTH` is ignored when `ASPNETCORE_ENVIRONMENT` is not Development. A deployed app still requires the Entra sign-in. The signed-in CLI user needs Azure AI Developer on the Foundry project.
 
 ## Development Workflow
 

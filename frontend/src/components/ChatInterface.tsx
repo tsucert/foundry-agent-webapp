@@ -45,10 +45,11 @@ interface ChatInterfaceProps {
   agentLogo?: string;
   starterPrompts?: string[];
   conversationId?: string | null;
+  historyLoading?: boolean;
 }
 
 export const ChatInterface: React.FC<ChatInterfaceProps> = (props) => {
-  const { messages, status, error, streamingMessageId, recoveredInput, recoveredAttachments, pendingMessages, onSendMessage, onMcpApproval, onClearError, onRecoveredInputConsumed, onDequeueMessage, onOpenSettings, onNewChat, onCancelStream, onToggleSidebar, onExportConversation, onRegenerate, onEditMessage, onCancelEdit, isEditing, onFeedback, onDownloadFile, hasMessages, disabled, agentName, agentDescription, agentLogo, starterPrompts, conversationId } = props;
+  const { messages, status, error, streamingMessageId, recoveredInput, recoveredAttachments, pendingMessages, onSendMessage, onMcpApproval, onClearError, onRecoveredInputConsumed, onDequeueMessage, onOpenSettings, onNewChat, onCancelStream, onToggleSidebar, onExportConversation, onRegenerate, onEditMessage, onCancelEdit, isEditing, onFeedback, onDownloadFile, hasMessages, disabled, agentName, agentDescription, agentLogo, starterPrompts, conversationId, historyLoading } = props;
   const deferredMessages = useDeferredValue(messages);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [liveRegionMessage, setLiveRegionMessage] = useState<string>('');
@@ -192,17 +193,21 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = (props) => {
         role="log" 
         aria-live="polite" 
         aria-label="Chat messages"
-        aria-busy={isStreaming}
+        aria-busy={isStreaming || historyLoading}
       >
         <div className={styles.messagesWrapper}>
           {messages.length === 0 ? (
-            <StarterMessages 
-              agentName={agentName}
-              agentDescription={agentDescription}
-              agentLogo={agentLogo}
-              starterPrompts={starterPrompts}
-              onPromptClick={handleStarterPromptClick}
-            />
+            historyLoading ? (
+              <p className={styles.historyLoading} role="status">Opening conversation…</p>
+            ) : (
+              <StarterMessages 
+                agentName={agentName}
+                agentDescription={agentDescription}
+                agentLogo={agentLogo}
+                starterPrompts={starterPrompts}
+                onPromptClick={handleStarterPromptClick}
+              />
+            )
           ) : (
             <>
               <div aria-live="polite" aria-atomic="false" className="sr-only">

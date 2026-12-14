@@ -58,6 +58,7 @@ export function envCheckPlugin(): Plugin {
     name: "env-check",
     configResolved(config) {
       if (config.command !== "serve") return;
+      if (process.env.VITE_LOCAL_DEV_NO_AUTH === "true") return;
 
       missing = REQUIRED_VARS.filter(
         (v) => !process.env[v] || process.env[v] === "undefined"

@@ -46,15 +46,19 @@ export class ChatService {
   private currentStreamAbort?: AbortController;
   // Flag indicating an intentional user cancellation of the active stream.
   private streamCancelled = false;
+  /** Local dev calls the API without a bearer token. The server uses az login. */
+  private allowAnonymous: boolean;
 
   constructor(
     apiUrl: string,
     getAccessToken: () => Promise<string | null>,
-    dispatch: Dispatch<AppAction>
+    dispatch: Dispatch<AppAction>,
+    options?: { allowAnonymous?: boolean }
   ) {
     this.apiUrl = apiUrl;
     this.getAccessToken = getAccessToken;
     this.dispatch = dispatch;
+    this.allowAnonymous = options?.allowAnonymous ?? false;
   }
 
   /**
@@ -64,12 +68,18 @@ export class ChatService {
    * @returns Access token string
    * @throws {Error} If token acquisition fails
    */
-  private async ensureAuthToken(): Promise<string> {
+  private async ensureAuthToken(): Promise<string | null> {
     const token = await this.getAccessToken();
     if (!token) {
+      if (this.allowAnonymous) return null;
       throw createAppError(new Error('Failed to acquire access token'), 'AUTH');
     }
     return token;
+  }
+
+  private withAuth(token: string | null, headers: Record<string, string> = {}): Record<string, string> {
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
   }
 
   /**
@@ -156,16 +166,15 @@ export class ChatService {
    */
   private async initiateStream(
     url: string,
-    token: string,
+    token: string | null,
     body: Record<string, unknown>,
     signal: AbortSignal
   ): Promise<Response> {
     const res = await fetch(url, {
       method: 'POST',
-      headers: {
+      headers: this.withAuth(token, {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      }),
       body: JSON.stringify(body),
       signal,
     });
@@ -201,7 +210,7 @@ export class ChatService {
       this.dispatch({ type: 'CHAT_CANCEL_STREAM' });
     }
 
-    let token: string;
+    let token: string | null;
     try {
       token = await this.ensureAuthToken();
     } catch (error) {
@@ -589,7 +598,7 @@ export class ChatService {
     const token = await this.ensureAuthToken();
     const params = containerId ? `?containerId=${encodeURIComponent(containerId)}` : '';
     const response = await fetch(`${this.apiUrl}/files/${encodeURIComponent(fileId)}${params}`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: this.withAuth(token),
     });
     if (!response.ok) throw new Error(`File download failed: ${response.status}`);
     const blob = await response.blob();
@@ -610,9 +619,7 @@ export class ChatService {
   async listConversations(limit: number = 20): Promise<{ conversations: ConversationSummary[]; hasMore: boolean }> {
     const token = await this.ensureAuthToken();
     const response = await fetch(`${this.apiUrl}/conversations?limit=${limit}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      headers: this.withAuth(token),
     });
 
     if (!response.ok) {
@@ -629,10 +636,8 @@ export class ChatService {
    */
   async getConversationMessages(conversationId: string): Promise<ConversationMessageInfo[]> {
     const token = await this.ensureAuthToken();
-    const response = await fetch(`${this.apiUrl}/conversations/${conversationId}/messages`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+    const response = await fetch(`${this.apiUrl}/conversations/${encodeURIComponent(conversationId)}/messages`, {
+      headers: this.withAuth(token),
     });
 
     if (!response.ok) {
@@ -648,11 +653,9 @@ export class ChatService {
    */
   async deleteConversation(conversationId: string): Promise<void> {
     const token = await this.ensureAuthToken();
-    const response = await fetch(`${this.apiUrl}/conversations/${conversationId}`, {
+    const response = await fetch(`${this.apiUrl}/conversations/${encodeURIComponent(conversationId)}`, {
       method: 'DELETE',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      headers: this.withAuth(token),
     });
 
     if (!response.ok) {
@@ -667,7 +670,7 @@ export class ChatService {
   async getUploadedFilesInfo(): Promise<{ count: number; totalBytes: number }> {
     const token = await this.ensureAuthToken();
     const response = await fetch(`${this.apiUrl}/files/uploaded`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: this.withAuth(token),
     });
     if (!response.ok) {
       throw createAppError(new Error(`Failed to list uploaded files: ${response.status}`), 'API');
@@ -682,7 +685,7 @@ export class ChatService {
     const token = await this.ensureAuthToken();
     const response = await fetch(`${this.apiUrl}/files/cleanup`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: this.withAuth(token),
     });
     if (!response.ok) {
       throw createAppError(new Error(`Failed to clean up uploaded files: ${response.status}`), 'API');

@@ -96,37 +96,58 @@ if (!string.IsNullOrEmpty(tenantId))
 const string RequiredScope = "Chat.ReadWrite";
 const string ScopePolicyName = "RequireChatScope";
 
-// Add Microsoft Identity Web authentication
-// Validates JWT bearer tokens issued for the SPA's delegated scope
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddMicrosoftIdentityWebApi(options =>
-    {
-        builder.Configuration.Bind("AzureAd", options);
-        var configuredClientId = builder.Configuration["AzureAd:ClientId"];
-        var backendClientId = builder.Configuration["ENTRA_BACKEND_CLIENT_ID"];
-
-        // When OBO is enabled, tokens are scoped to the backend API app
-        var audiences = new List<string> { configuredClientId!, $"api://{configuredClientId}" };
-        if (!string.IsNullOrEmpty(backendClientId))
-        {
-            audiences.Add(backendClientId);
-            audiences.Add($"api://{backendClientId}");
-        }
-        options.TokenValidationParameters.ValidAudiences = audiences;
-
-        options.TokenValidationParameters.NameClaimType = ClaimTypes.Name;
-        options.TokenValidationParameters.RoleClaimType = ClaimTypes.Role;
-    }, options => builder.Configuration.Bind("AzureAd", options));
-
-builder.Services.AddAuthorization(options =>
+// Local dev can skip the Entra SPA and call Foundry with the Azure CLI credential.
+// The flag is ignored outside Development so a deployed container cannot turn auth off.
+var localDevNoAuthRequested = string.Equals(
+    builder.Configuration["LOCAL_DEV_NO_AUTH"],
+    "true",
+    StringComparison.OrdinalIgnoreCase);
+var localDevNoAuth = localDevNoAuthRequested && builder.Environment.IsDevelopment();
+if (localDevNoAuthRequested && !localDevNoAuth)
 {
-    // Use Microsoft.Identity.Web's built-in scope validation
-    options.AddPolicy(ScopePolicyName, policy =>
+    Console.Error.WriteLine("LOCAL_DEV_NO_AUTH is set but ignored because ASPNETCORE_ENVIRONMENT is not Development.");
+}
+
+if (localDevNoAuth)
+{
+    Console.WriteLine("Local development: browser sign-in is off. Foundry calls use the Azure CLI credential from az login.");
+    builder.Services.AddAuthentication();
+    builder.Services.AddAuthorization();
+}
+else
+{
+    // Add Microsoft Identity Web authentication
+    // Validates JWT bearer tokens issued for the SPA's delegated scope
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddMicrosoftIdentityWebApi(options =>
+        {
+            builder.Configuration.Bind("AzureAd", options);
+            var configuredClientId = builder.Configuration["AzureAd:ClientId"];
+            var backendClientId = builder.Configuration["ENTRA_BACKEND_CLIENT_ID"];
+
+            // When OBO is enabled, tokens are scoped to the backend API app
+            var audiences = new List<string> { configuredClientId!, $"api://{configuredClientId}" };
+            if (!string.IsNullOrEmpty(backendClientId))
+            {
+                audiences.Add(backendClientId);
+                audiences.Add($"api://{backendClientId}");
+            }
+            options.TokenValidationParameters.ValidAudiences = audiences;
+
+            options.TokenValidationParameters.NameClaimType = ClaimTypes.Name;
+            options.TokenValidationParameters.RoleClaimType = ClaimTypes.Role;
+        }, options => builder.Configuration.Bind("AzureAd", options));
+
+    builder.Services.AddAuthorization(options =>
     {
-        policy.RequireAuthenticatedUser();
-        policy.RequireScope(RequiredScope);
+        // Use Microsoft.Identity.Web's built-in scope validation
+        options.AddPolicy(ScopePolicyName, policy =>
+        {
+            policy.RequireAuthenticatedUser();
+            policy.RequireScope(RequiredScope);
+        });
     });
-});
+}
 
 // Register Foundry Agent Service (v2 Agents API)
 // Uses Azure.AI.Projects SDK which works with v2 Agents API (/agents/ endpoint with human-readable IDs).
@@ -254,7 +275,7 @@ app.MapPost("/api/chat/stream", async (
             cancellationToken);
     }
 })
-.RequireAuthorization(ScopePolicyName)
+.RequireChatAccess(localDevNoAuth)
 .WithName("StreamChatMessage");
 
 static async Task WriteConversationIdEvent(HttpResponse response, string conversationId, CancellationToken ct)
@@ -372,7 +393,7 @@ app.MapGet("/api/agent", async (
         );
     }
 })
-.RequireAuthorization(ScopePolicyName)
+.RequireChatAccess(localDevNoAuth)
 .WithName("GetAgentMetadata");
 
 // Get agent info (for debugging)
@@ -405,7 +426,7 @@ app.MapGet("/api/agent/info", async (
         );
     }
 })
-.RequireAuthorization(ScopePolicyName)
+.RequireChatAccess(localDevNoAuth)
 .WithName("GetAgentInfo");
 
 // List conversations
@@ -438,7 +459,7 @@ app.MapGet("/api/conversations", async (
         );
     }
 })
-.RequireAuthorization(ScopePolicyName)
+.RequireChatAccess(localDevNoAuth)
 .WithName("ListConversations");
 
 // Get conversation messages
@@ -464,7 +485,7 @@ app.MapGet("/api/conversations/{conversationId}/messages", async (
         );
     }
 })
-.RequireAuthorization(ScopePolicyName)
+.RequireChatAccess(localDevNoAuth)
 .WithName("GetConversationMessages");
 
 // Delete conversation
@@ -498,7 +519,7 @@ app.MapDelete("/api/conversations/{conversationId}", async (
         );
     }
 })
-.RequireAuthorization(ScopePolicyName)
+.RequireChatAccess(localDevNoAuth)
 .WithName("DeleteConversation");
 
 // File download endpoint for code interpreter outputs
@@ -537,7 +558,7 @@ app.MapGet("/api/files/{fileId}", async (
         );
     }
 })
-.RequireAuthorization(ScopePolicyName)
+.RequireChatAccess(localDevNoAuth)
 .WithName("DownloadFile");
 
 // Uploaded-files cleanup endpoints — inspect & delete image files previously uploaded by
@@ -565,7 +586,7 @@ app.MapGet("/api/files/uploaded", async (
         );
     }
 })
-.RequireAuthorization(ScopePolicyName)
+.RequireChatAccess(localDevNoAuth)
 .WithName("ListUploadedFiles");
 
 app.MapPost("/api/files/cleanup", async (
@@ -589,7 +610,7 @@ app.MapPost("/api/files/cleanup", async (
         );
     }
 })
-.RequireAuthorization(ScopePolicyName)
+.RequireChatAccess(localDevNoAuth)
 .WithName("CleanupUploadedFiles");
 
 // Fallback route for SPA - serve index.html for any non-API routes
@@ -618,4 +639,12 @@ static string GetMimeType(string fileName)
         ".js" => "text/javascript",
         _ => "application/octet-stream",
     };
+}
+
+static class LocalDevAuth
+{
+    public static RouteHandlerBuilder RequireChatAccess(this RouteHandlerBuilder endpoint, bool localDevNoAuth) =>
+        localDevNoAuth
+            ? endpoint.AllowAnonymous()
+            : endpoint.RequireAuthorization("RequireChatScope");
 }

@@ -1,13 +1,15 @@
 import type { Configuration } from "@azure/msal-browser";
 import { LogLevel } from "@azure/msal-browser";
+import { localDevNoAuth } from "./authMode";
 
-// Environment variables (must be set during build or deployment)
+// Environment variables (must be set during build or deployment, unless local dev skips Entra)
 const clientId = import.meta.env.VITE_ENTRA_SPA_CLIENT_ID;
 
-if (!clientId) {
+if (!localDevNoAuth && !clientId) {
   throw new Error(
     "VITE_ENTRA_SPA_CLIENT_ID is not set. This must be provided during build time. " +
-    "For local dev, ensure azd environment is configured and run preprovision hook."
+    "For local dev, ensure azd environment is configured and run preprovision hook. " +
+    "To call Foundry with az login and skip the Entra app, set VITE_LOCAL_DEV_NO_AUTH=true."
   );
 }
 
@@ -16,17 +18,18 @@ const scopeClientId = import.meta.env.VITE_ENTRA_BACKEND_CLIENT_ID || clientId;
 
 const tenantId = import.meta.env.VITE_ENTRA_TENANT_ID;
 
-if (!tenantId) {
+if (!localDevNoAuth && !tenantId) {
   throw new Error(
     "VITE_ENTRA_TENANT_ID is not set. This must be provided during build time. " +
-    "For local dev, run setup-local-dev.ps1 to configure from azd environment."
+    "For local dev, run setup-local-dev.ps1 to configure from azd environment. " +
+    "To call Foundry with az login and skip the Entra app, set VITE_LOCAL_DEV_NO_AUTH=true."
   );
 }
 
 export const msalConfig: Configuration = {
   auth: {
-    clientId: clientId,
-    authority: `https://login.microsoftonline.com/${tenantId}`,
+    clientId: clientId || "local-dev",
+    authority: `https://login.microsoftonline.com/${tenantId || "common"}`,
     redirectUri: window.location.origin, // Will be https://<container-app-url> in production
     postLogoutRedirectUri: window.location.origin,
     navigateToLoginRequestUrl: false, // Avoid redirect loops
@@ -61,10 +64,10 @@ export const msalConfig: Configuration = {
 
 // API permission scope (will match app registration in Step 08)
 export const loginRequest = {
-  scopes: [`api://${scopeClientId}/Chat.ReadWrite`],
+  scopes: localDevNoAuth || !scopeClientId ? [] : [`api://${scopeClientId}/Chat.ReadWrite`],
 };
 
 export const tokenRequest = {
-  scopes: [`api://${scopeClientId}/Chat.ReadWrite`],
+  scopes: localDevNoAuth || !scopeClientId ? [] : [`api://${scopeClientId}/Chat.ReadWrite`],
   forceRefresh: false, // Use cached token if valid
 };

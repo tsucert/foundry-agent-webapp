@@ -33,6 +33,12 @@
   flex-direction: column;
 }
 
+.historyLoading {
+  margin: 4rem 0;
+  text-align: center;
+  color: var(--colorNeutralForeground3);
+}
+
 /* Upload spinner container */
 .uploadSpinner {
   padding: 0.75rem 1rem;

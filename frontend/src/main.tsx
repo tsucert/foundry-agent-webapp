@@ -4,13 +4,37 @@ import { PublicClientApplication, EventType, type AuthenticationResult } from "@
 import { MsalProvider } from "@azure/msal-react";
 import App from "./App";
 import { msalConfig } from "./config/authConfig";
+import { localDevNoAuth } from "./config/authMode";
 import "./index.css";
 import { AppProvider } from './contexts/AppContext';
 import { ThemeProvider } from './components/ThemeProvider';
 import { initTelemetry } from './services/telemetry';
+import { captureConversationIdFromLocation } from './utils/conversationLink';
+
+// Keep ?conversation= across the Entra redirect. MSAL returns to the origin and drops the query.
+captureConversationIdFromLocation(window.location.search, sessionStorage);
 
 initTelemetry();
 
+const rootElement = document.getElementById("root");
+
+if (!rootElement) {
+  console.error('Failed to find the root element');
+} else if (localDevNoAuth) {
+  ReactDOM.createRoot(rootElement).render(
+    <React.StrictMode>
+      <AppProvider>
+        <ThemeProvider>
+          <App />
+        </ThemeProvider>
+      </AppProvider>
+    </React.StrictMode>
+  );
+} else {
+  startWithEntra(rootElement);
+}
+
+function startWithEntra(root: HTMLElement) {
 // Initialize MSAL instance
 const msalInstance = new PublicClientApplication(msalConfig);
 
@@ -30,14 +54,7 @@ msalInstance.initialize().then(() => {
     }
   });
 
-  const rootElement = document.getElementById("root");
-  
-  if (!rootElement) {
-    console.error('Failed to find the root element');
-    return;
-  }
-
-  ReactDOM.createRoot(rootElement).render(
+  ReactDOM.createRoot(root).render(
     <React.StrictMode>
       <MsalProvider instance={msalInstance}>
         <AppProvider>
@@ -49,3 +66,4 @@ msalInstance.initialize().then(() => {
     </React.StrictMode>
   );
 });
+}

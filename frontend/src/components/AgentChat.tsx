@@ -3,13 +3,30 @@ import { ChatInterface } from './ChatInterface';
 import { ConversationSidebar } from './ConversationSidebar';
 import { SettingsPanel } from './core/SettingsPanel';
 import { useAppState } from '../hooks/useAppState';
-import { useAuth } from '../hooks/useAuth';
 import { ChatService } from '../services/chatService';
+import { localDevNoAuth } from '../config/authMode';
 import { useAppContext } from '../contexts/AppContext';
 import { exportAsMarkdown, downloadMarkdown } from '../utils/exportConversation';
 import { trackFeedback } from '../services/telemetry';
 import type { IChatItem } from '../types/chat';
+import type { ConversationMessageInfo } from '../types/appState';
+import {
+  clearPendingConversationId,
+  resolveConversationId,
+  writeConversationIdToUrl,
+} from '../utils/conversationLink';
 import styles from './AgentChat.module.css';
+
+function toChatItems(conversationId: string, messages: ConversationMessageInfo[]): IChatItem[] {
+  return messages
+    .filter(msg => msg.role === 'user' || msg.role === 'assistant')
+    .map((msg, index) => ({
+      id: `${conversationId}-${index}`,
+      role: msg.role as 'user' | 'assistant',
+      content: msg.content,
+      more: { time: new Date().toISOString() },
+    }));
+}
 
 interface AgentChatProps {
   agentId: string;
@@ -17,19 +34,22 @@ interface AgentChatProps {
   agentDescription?: string;
   agentLogo?: string;
   starterPrompts?: string[];
+  getAccessToken: () => Promise<string | null>;
 }
 
-export const AgentChat: React.FC<AgentChatProps> = ({ agentName, agentDescription, agentLogo, starterPrompts }) => {
+export const AgentChat: React.FC<AgentChatProps> = ({ agentName, agentDescription, agentLogo, starterPrompts, getAccessToken }) => {
   const { chat, state } = useAppState();
   const { dispatch } = useAppContext();
-  const { getAccessToken } = useAuth();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [openingConversation, setOpeningConversation] = useState(false);
+  const loadGeneration = useRef(0);
+  const loadedLinkId = useRef<string | null>(null);
 
   // Create service instances
   const apiUrl = import.meta.env.VITE_API_URL || '/api';
   
   const chatService = useMemo(() => {
-    return new ChatService(apiUrl, getAccessToken, dispatch);
+    return new ChatService(apiUrl, getAccessToken, dispatch, { allowAnonymous: localDevNoAuth });
   }, [apiUrl, getAccessToken, dispatch]);
 
   const handleSendMessage = async (text: string, files?: File[]) => {
@@ -66,6 +86,10 @@ export const AgentChat: React.FC<AgentChatProps> = ({ agentName, agentDescriptio
   };
 
   const handleNewChat = () => {
+    loadGeneration.current += 1;
+    setOpeningConversation(false);
+    clearPendingConversationId(sessionStorage);
+    writeConversationIdToUrl(null);
     chatService.cancelStream();
     chatService.clearChat();
   };
@@ -176,25 +200,79 @@ export const AgentChat: React.FC<AgentChatProps> = ({ agentName, agentDescriptio
     try {
       chatService.cancelStream();
       const messages = await chatService.getConversationMessages(conversationId);
-      const chatItems: IChatItem[] = messages
-        .filter(msg => msg.role === 'user' || msg.role === 'assistant')
-        .map((msg, index) => ({
-          id: `${conversationId}-${index}`,
-          role: msg.role as 'user' | 'assistant',
-          content: msg.content,
-          more: { time: new Date().toISOString() },
-        }));
-
-      dispatch({ type: 'CHAT_LOAD_CONVERSATION', conversationId, messages: chatItems });
+      dispatch({
+        type: 'CHAT_LOAD_CONVERSATION',
+        conversationId,
+        messages: toChatItems(conversationId, messages),
+      });
     } catch (error) {
       console.error('Failed to load conversation:', error);
     }
   }, [chatService, dispatch]);
 
+  // Teams / Flow link: ?conversation=<id> opens that conversation and stays on it.
+  useEffect(() => {
+    const id = resolveConversationId(window.location.search, sessionStorage);
+    if (!id || loadedLinkId.current === id) return;
+
+    const generation = ++loadGeneration.current;
+    setOpeningConversation(true);
+    writeConversationIdToUrl(id);
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const messages = await chatService.getConversationMessages(id);
+        if (cancelled || loadGeneration.current !== generation) return;
+        loadedLinkId.current = id;
+        dispatch({
+          type: 'CHAT_LOAD_CONVERSATION',
+          conversationId: id,
+          messages: toChatItems(id, messages),
+        });
+        clearPendingConversationId(sessionStorage);
+      } catch (error) {
+        if (cancelled || loadGeneration.current !== generation) return;
+        loadedLinkId.current = id;
+        console.error('Failed to load linked conversation:', error);
+        dispatch({ type: 'CHAT_LOAD_CONVERSATION', conversationId: id, messages: [] });
+        dispatch({
+          type: 'CHAT_ERROR',
+          error: {
+            code: 'API',
+            message: `Couldn't load conversation ${id}. You can still send a message and it will continue in this conversation.`,
+            recoverable: true,
+            originalError: error instanceof Error ? error : undefined,
+          },
+        });
+        clearPendingConversationId(sessionStorage);
+      } finally {
+        if (!cancelled && loadGeneration.current === generation) {
+          setOpeningConversation(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [chatService, dispatch]);
+
+  // Keep the address bar on the conversation that replies are sent to.
+  useEffect(() => {
+    if (chat.currentConversationId) {
+      writeConversationIdToUrl(chat.currentConversationId);
+    }
+  }, [chat.currentConversationId]);
+
   const handleDeleteConversation = useCallback(async (conversationId: string) => {
     // Remove from UI immediately (optimistic)
     dispatch({ type: 'CONVERSATIONS_REMOVE', conversationId });
     if (chat.currentConversationId === conversationId) {
+      loadGeneration.current += 1;
+      setOpeningConversation(false);
+      clearPendingConversationId(sessionStorage);
+      writeConversationIdToUrl(null);
       chatService.clearChat();
     }
     // Attempt server-side delete (may not be supported yet)
@@ -235,7 +313,8 @@ export const AgentChat: React.FC<AgentChatProps> = ({ agentName, agentDescriptio
           pendingMessages={chat.pendingMessages}
           onDequeueMessage={handleDequeueMessage}
           hasMessages={chat.messages.length > 0}
-          disabled={false}
+          disabled={openingConversation}
+          historyLoading={openingConversation}
           agentName={agentName}
           agentDescription={agentDescription}
           agentLogo={agentLogo}
