@@ -1,0 +1,118 @@
+.loginContainer {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  justify-content: center;
+  align-items: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  background-color: var(--background-default-color);
+}
+
+.loginCard {
+  max-width: 600px;
+  width: calc(100% - 40px);
+  margin: 0 auto;
+  padding: 20px;
+  border: 1px solid var(--divider-color);
+  border-radius: 8px;
+  background: var(--background-card-color);
+  color: var(--text-primary-color);
+  font-family: "Raleway", sans-serif;
+  box-sizing: border-box;
+}
+
+@media (min-width: 480px) {
+  .loginCard {
+    width: 400px;
+  }
+}
+
+.loginHeader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.loginHeader h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--text-primary-color);
+}
+
+.loginLogo {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.formGroup {
+  margin-bottom: 15px;
+}
+
+.formGroup label {
+  display: block;
+  margin-bottom: 5px;
+  font-weight: bold;
+  color: var(--text-primary-color);
+}
+
+.loginInput {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--divider-color);
+  border-radius: 4px;
+  font-family: "Raleway", sans-serif;
+  font-size: 14px;
+  color: var(--text-primary-color);
+  background: var(--input-bg);
+  box-sizing: border-box;
+}
+
+.loginInput:focus {
+  outline: none;
+  border-color: var(--primary-main);
+}
+
+.loginInput:disabled {
+  color: var(--text-primary-color);
+  background-color: var(--background-default-color);
+  opacity: 0.8;
+}
+
+.loginButton {
+  width: 100%;
+  font-family: "Raleway", sans-serif;
+  font-size: 14px;
+  font-weight: 300;
+  text-transform: uppercase;
+  padding: 10px 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  border: 1px solid var(--primary-main);
+  background: var(--primary-main);
+  color: var(--text-on-header-color);
+}
+
+.loginButton:hover:not(:disabled) {
+  background: var(--primary-light);
+  border-color: var(--primary-light);
+  color: var(--text-primary-color);
+}
+
+.loginButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.loginError {
+  color: var(--error-text-color);
+  margin: 10px 0 0;
+  padding: 10px;
+  background: var(--error-background-color);
+  border-radius: 4px;
+  font-size: 14px;
+}

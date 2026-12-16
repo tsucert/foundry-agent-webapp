@@ -15,6 +15,7 @@ import {
   resolveConversationId,
   writeConversationIdToUrl,
 } from '../utils/conversationLink';
+import { LOGO_PATH } from '../config/branding';
 import styles from './AgentChat.module.css';
 
 function toChatItems(conversationId: string, messages: ConversationMessageInfo[]): IChatItem[] {
@@ -43,6 +44,7 @@ export const AgentChat: React.FC<AgentChatProps> = ({ agentName, agentDescriptio
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [openingConversation, setOpeningConversation] = useState(false);
   const loadGeneration = useRef(0);
+  const refreshedListFor = useRef<string | null>(null);
   const loadedLinkId = useRef<string | null>(null);
 
   // Create service instances
@@ -159,26 +161,29 @@ export const AgentChat: React.FC<AgentChatProps> = ({ agentName, agentDescriptio
     downloadMarkdown(md);
   }, [chat.messages, agentName]);
 
-  const handleToggleSidebar = useCallback(async () => {
-    const willOpen = !state.conversations.sidebarOpen;
-    dispatch({ type: 'CONVERSATIONS_TOGGLE_SIDEBAR' });
-    if (willOpen) {
-      dispatch({ type: 'CONVERSATIONS_LOADING' });
-      try {
-        const result = await chatService.listConversations();
-        dispatch({ type: 'CONVERSATIONS_SET_LIST', conversations: result.conversations, hasMore: result.hasMore });
-      } catch (error) {
-        console.error('Failed to load conversations:', error);
-        dispatch({ type: 'CONVERSATIONS_SET_LIST', conversations: [], hasMore: false });
-      }
+  const refreshConversations = useCallback(async () => {
+    dispatch({ type: 'CONVERSATIONS_LOADING' });
+    try {
+      const result = await chatService.listConversations();
+      dispatch({ type: 'CONVERSATIONS_SET_LIST', conversations: result.conversations, hasMore: result.hasMore });
+    } catch (error) {
+      console.error('Failed to load conversations:', error);
+      dispatch({ type: 'CONVERSATIONS_LOADING_DONE' });
     }
-  }, [state.conversations.sidebarOpen, dispatch, chatService]);
+  }, [chatService, dispatch]);
 
-  const handleSidebarOpenChange = useCallback((open: boolean) => {
-    if (!open && state.conversations.sidebarOpen) {
-      dispatch({ type: 'CONVERSATIONS_TOGGLE_SIDEBAR' });
-    }
-  }, [state.conversations.sidebarOpen, dispatch]);
+  useEffect(() => {
+    void refreshConversations();
+  }, [refreshConversations]);
+
+  useEffect(() => {
+    const id = chat.currentConversationId;
+    if (chat.status !== 'idle' || !id) return;
+    if (state.conversations.list.some(item => item.id === id)) return;
+    if (refreshedListFor.current === id) return;
+    refreshedListFor.current = id;
+    void refreshConversations();
+  }, [chat.currentConversationId, chat.status, state.conversations.list, refreshConversations]);
 
   const handleLoadMoreConversations = useCallback(async () => {
     dispatch({ type: 'CONVERSATIONS_LOADING' });
@@ -197,18 +202,28 @@ export const AgentChat: React.FC<AgentChatProps> = ({ agentName, agentDescriptio
   }, [state.conversations.list.length, dispatch, chatService]);
 
   const handleSelectConversation = useCallback(async (conversationId: string) => {
+    if (conversationId === chat.currentConversationId) return;
+
+    const generation = ++loadGeneration.current;
+    setOpeningConversation(true);
     try {
       chatService.cancelStream();
       const messages = await chatService.getConversationMessages(conversationId);
+      if (loadGeneration.current !== generation) return;
       dispatch({
         type: 'CHAT_LOAD_CONVERSATION',
         conversationId,
         messages: toChatItems(conversationId, messages),
       });
     } catch (error) {
+      if (loadGeneration.current !== generation) return;
       console.error('Failed to load conversation:', error);
+    } finally {
+      if (loadGeneration.current === generation) {
+        setOpeningConversation(false);
+      }
     }
-  }, [chatService, dispatch]);
+  }, [chat.currentConversationId, chatService, dispatch]);
 
   // Teams / Flow link: ?conversation=<id> opens that conversation and stays on it.
   useEffect(() => {
@@ -286,7 +301,22 @@ export const AgentChat: React.FC<AgentChatProps> = ({ agentName, agentDescriptio
 
   return (
     <div className={styles.content}>
+      <header className={styles.header}>
+        <img src={LOGO_PATH} className={styles.headerLogo} alt="" />
+        <h1 className={styles.headerTitle}>{agentName}</h1>
+      </header>
       <div className={styles.mainContent}>
+        <ConversationSidebar
+          conversations={state.conversations.list}
+          isLoading={state.conversations.isLoading}
+          hasMore={state.conversations.hasMore}
+          currentConversationId={chat.currentConversationId}
+          onSelectConversation={handleSelectConversation}
+          onNewChat={handleNewChat}
+          onDeleteConversation={handleDeleteConversation}
+          onLoadMore={handleLoadMoreConversations}
+        />
+        <div className={styles.chatColumn}>
         <ChatInterface 
           messages={chat.messages}
           status={chat.status}
@@ -301,7 +331,6 @@ export const AgentChat: React.FC<AgentChatProps> = ({ agentName, agentDescriptio
           onNewChat={handleNewChat}
           onCancelStream={handleCancelStream}
           onMcpApproval={handleMcpApproval}
-          onToggleSidebar={handleToggleSidebar}
           onExportConversation={handleExportConversation}
           onRegenerate={handleRegenerate}
           onEditMessage={handleEditMessage}
@@ -320,20 +349,8 @@ export const AgentChat: React.FC<AgentChatProps> = ({ agentName, agentDescriptio
           agentLogo={agentLogo}
           starterPrompts={starterPrompts}
         />
+        </div>
       </div>
-
-      <ConversationSidebar
-        isOpen={state.conversations.sidebarOpen}
-        onOpenChange={handleSidebarOpenChange}
-        conversations={state.conversations.list}
-        isLoading={state.conversations.isLoading}
-        hasMore={state.conversations.hasMore}
-        currentConversationId={chat.currentConversationId}
-        onSelectConversation={handleSelectConversation}
-        onNewChat={handleNewChat}
-        onDeleteConversation={handleDeleteConversation}
-        onLoadMore={handleLoadMoreConversations}
-      />
       
       <SettingsPanel
         isOpen={isSettingsOpen}

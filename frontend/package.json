@@ -20,6 +20,7 @@
     "@fluentui-copilot/react-copilot-chat": "0.13.2",
     "@fluentui/react-components": "^9.73.7",
     "@fluentui/react-icons": "^2.0.324",
+    "@fontsource/raleway": "^5.3.1",
     "@microsoft/applicationinsights-web": "^3.4.1",
     "clsx": "^2.1.1",
     "copy-to-clipboard": "^3.3.3",

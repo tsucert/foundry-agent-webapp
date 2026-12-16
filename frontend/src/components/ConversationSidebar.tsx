@@ -1,9 +1,5 @@
 import React, { useCallback, useState, useRef, useMemo, useEffect } from 'react';
 import {
-  Drawer,
-  DrawerHeader,
-  DrawerHeaderTitle,
-  DrawerBody,
   Button,
   Spinner,
   Text,
@@ -12,7 +8,6 @@ import {
   tokens,
 } from '@fluentui/react-components';
 import {
-  Dismiss24Regular,
   ChatAdd24Regular,
   Delete24Regular,
   Search24Regular,
@@ -21,8 +16,6 @@ import {
 import type { ConversationSummary } from '../types/appState';
 
 interface ConversationSidebarProps {
-  isOpen: boolean;
-  onOpenChange: (open: boolean) => void;
   conversations: ConversationSummary[];
   isLoading: boolean;
   hasMore: boolean;
@@ -34,8 +27,27 @@ interface ConversationSidebarProps {
 }
 
 const useStyles = makeStyles({
-  drawer: {
-    width: '320px',
+  panel: {
+    width: '280px',
+    flexShrink: 0,
+    height: '100%',
+    display: 'flex',
+    flexDirection: 'column',
+    boxSizing: 'border-box',
+    backgroundColor: tokens.colorNeutralBackground2,
+    borderRight: `1px solid ${tokens.colorNeutralStroke2}`,
+  },
+  body: {
+    flex: 1,
+    minHeight: 0,
+    overflowY: 'auto',
+    padding: tokens.spacingHorizontalM,
+  },
+  title: {
+    marginTop: tokens.spacingVerticalM,
+    marginBottom: tokens.spacingVerticalS,
+    marginLeft: tokens.spacingHorizontalM,
+    marginRight: tokens.spacingHorizontalM,
   },
   newChatButton: {
     width: '100%',
@@ -135,8 +147,6 @@ function formatDate(timestamp: number): string {
 }
 
 export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
-  isOpen,
-  onOpenChange,
   conversations,
   isLoading,
   hasMore,
@@ -186,36 +196,14 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
   );
 
   return (
-    <Drawer
-      open={isOpen}
-      onOpenChange={(_, { open }) => onOpenChange(open)}
-      position="start"
-      className={styles.drawer}
-    >
-      <DrawerHeader>
-        <DrawerHeaderTitle
-          action={
-            <Button
-              appearance="subtle"
-              aria-label="Close sidebar"
-              icon={<Dismiss24Regular />}
-              onClick={() => onOpenChange(false)}
-            />
-          }
-        >
-          Conversations
-        </DrawerHeaderTitle>
-      </DrawerHeader>
-
-      <DrawerBody>
+    <aside className={styles.panel} aria-label="Conversations">
+      <Text weight="semibold" className={styles.title}>Conversations</Text>
+      <div className={styles.body}>
         <Button
           appearance="primary"
           icon={<ChatAdd24Regular />}
           className={styles.newChatButton}
-          onClick={() => {
-            onNewChat();
-            onOpenChange(false);
-          }}
+          onClick={onNewChat}
         >
           New Chat
         </Button>
@@ -268,16 +256,12 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
                       : ''
                   }`}
                   role="listitem"
-                  onClick={() => {
-                    onSelectConversation(conversation.id);
-                    onOpenChange(false);
-                  }}
+                  onClick={() => onSelectConversation(conversation.id)}
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       onSelectConversation(conversation.id);
-                      onOpenChange(false);
                     }
                   }}
                 >
@@ -316,7 +300,7 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
             )}
           </>
         )}
-      </DrawerBody>
-    </Drawer>
+      </div>
+    </aside>
   );
 };

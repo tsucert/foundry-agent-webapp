@@ -33,10 +33,14 @@
   flex-direction: column;
 }
 
-.historyLoading {
-  margin: 4rem 0;
-  text-align: center;
-  color: var(--colorNeutralForeground3);
+.historyOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--colorNeutralBackground1) 78%, transparent);
 }
 
 /* Upload spinner container */

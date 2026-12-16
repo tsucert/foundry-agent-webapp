@@ -1,10 +1,8 @@
-import { AuthenticatedTemplate, UnauthenticatedTemplate, useMsalAuthentication } from "@azure/msal-react";
 import { Spinner } from '@fluentui/react-components';
 import { useAppState } from './hooks/useAppState';
-import { InteractionType } from "@azure/msal-browser";
 import { ErrorBoundary } from "./components/core/ErrorBoundary";
 import { AgentChat } from "./components/AgentChat";
-import { loginRequest } from "./config/authConfig";
+import { LoginPage } from "./components/LoginPage";
 import { localDevNoAuth } from "./config/authMode";
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "./hooks/useAuth";
@@ -16,9 +14,15 @@ function App() {
 }
 
 function EntraApp() {
-  useMsalAuthentication(InteractionType.Redirect, loginRequest);
-  const { getAccessToken } = useAuth();
-  return <ChatShell getAccessToken={getAccessToken} requireBearer />;
+  const { getAccessToken, isAuthenticated } = useAuth();
+  if (!isAuthenticated) {
+    return (
+      <ErrorBoundary>
+        <LoginPage />
+      </ErrorBoundary>
+    );
+  }
+  return <ChatShell getAccessToken={getAccessToken} />;
 }
 
 function LocalDevApp() {
@@ -28,10 +32,8 @@ function LocalDevApp() {
 
 function ChatShell({
   getAccessToken,
-  requireBearer = false,
 }: {
   getAccessToken: () => Promise<string | null>;
-  requireBearer?: boolean;
 }) {
   const { auth } = useAppState();
   const [agentMetadata, setAgentMetadata] = useState<IAgentMetadata | null>(null);
@@ -105,22 +107,6 @@ function ChatShell({
             {auth.status === 'initializing' ? 'Preparing your session...' : 'Loading agent...'}
           </p>
         </div>
-      ) : requireBearer ? (
-        <>
-          <AuthenticatedTemplate>
-            {chat}
-          </AuthenticatedTemplate>
-          <UnauthenticatedTemplate>
-            <div className="app-container" style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              height: '100vh'
-            }}>
-              <p>Signing in...</p>
-            </div>
-          </UnauthenticatedTemplate>
-        </>
       ) : (
         chat
       )}

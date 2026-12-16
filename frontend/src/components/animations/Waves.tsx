@@ -45,15 +45,15 @@ export const Waves: React.FC<WavesProps> = ({ paused = false }) => {
     const getWaveColors = () => {
       if (currentTheme === 'Dark') {
         return [
-          'rgba(102, 126, 234, 0.1)',
-          'rgba(118, 75, 162, 0.08)',
-          'rgba(102, 126, 234, 0.06)',
+          'rgba(183, 219, 87, 0.16)',
+          'rgba(120, 157, 74, 0.14)',
+          'rgba(183, 219, 87, 0.08)',
         ];
       }
       return [
-        'rgba(102, 126, 234, 0.15)',
-        'rgba(118, 75, 162, 0.12)',
-        'rgba(102, 126, 234, 0.1)',
+        'rgba(120, 157, 74, 0.18)',
+        'rgba(183, 219, 87, 0.22)',
+        'rgba(120, 157, 74, 0.1)',
       ];
     };
 

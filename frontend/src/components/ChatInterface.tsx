@@ -1,4 +1,5 @@
 import { useRef, useEffect, useState, useDeferredValue, useCallback } from "react";
+import { Spinner } from "@fluentui/react-components";
 import { AssistantMessage } from "./chat/AssistantMessage";
 import { UserMessage } from "./chat/UserMessage";
 import { McpApprovalCard } from "./chat/McpApprovalCard";
@@ -30,7 +31,6 @@ interface ChatInterfaceProps {
   onOpenSettings?: () => void;
   onNewChat?: () => void;
   onCancelStream?: () => void;
-  onToggleSidebar?: () => void;
   onExportConversation?: () => void;
   onRegenerate?: () => void;
   onEditMessage?: (messageId: string, newText: string) => void;
@@ -49,7 +49,7 @@ interface ChatInterfaceProps {
 }
 
 export const ChatInterface: React.FC<ChatInterfaceProps> = (props) => {
-  const { messages, status, error, streamingMessageId, recoveredInput, recoveredAttachments, pendingMessages, onSendMessage, onMcpApproval, onClearError, onRecoveredInputConsumed, onDequeueMessage, onOpenSettings, onNewChat, onCancelStream, onToggleSidebar, onExportConversation, onRegenerate, onEditMessage, onCancelEdit, isEditing, onFeedback, onDownloadFile, hasMessages, disabled, agentName, agentDescription, agentLogo, starterPrompts, conversationId, historyLoading } = props;
+  const { messages, status, error, streamingMessageId, recoveredInput, recoveredAttachments, pendingMessages, onSendMessage, onMcpApproval, onClearError, onRecoveredInputConsumed, onDequeueMessage, onOpenSettings, onNewChat, onCancelStream, onExportConversation, onRegenerate, onEditMessage, onCancelEdit, isEditing, onFeedback, onDownloadFile, hasMessages, disabled, agentName, agentDescription, agentLogo, starterPrompts, conversationId, historyLoading } = props;
   const deferredMessages = useDeferredValue(messages);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [liveRegionMessage, setLiveRegionMessage] = useState<string>('');
@@ -197,9 +197,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = (props) => {
       >
         <div className={styles.messagesWrapper}>
           {messages.length === 0 ? (
-            historyLoading ? (
-              <p className={styles.historyLoading} role="status">Opening conversation…</p>
-            ) : (
+            historyLoading ? null : (
               <StarterMessages 
                 agentName={agentName}
                 agentDescription={agentDescription}
@@ -306,7 +304,6 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = (props) => {
           disabled={isBusy}
           onOpenSettings={onOpenSettings}
           onNewChat={onNewChat}
-          onToggleSidebar={onToggleSidebar}
           hasMessages={hasMessages}
           placeholder="Type your message here..."
           isStreaming={isStreaming}
@@ -325,6 +322,11 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = (props) => {
         />
         <BuiltWithBadge className={styles.builtWithBadge} />
       </div>
+      {historyLoading && (
+        <div className={styles.historyOverlay} role="status" aria-live="polite">
+          <Spinner size="large" label="Opening conversation…" />
+        </div>
+      )}
     </div>
   );
 };

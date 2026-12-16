@@ -7,10 +7,53 @@
   position: relative;
 }
 
+.header {
+  flex-shrink: 0;
+  z-index: 2;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px;
+  background: var(--background-header-color);
+  color: var(--text-on-header-color);
+  box-shadow: var(--shadow);
+}
+
+.headerLogo {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  object-fit: contain;
+  background: var(--header-logo-chip-bg);
+  border: 1px solid var(--header-logo-chip-border);
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+
+.headerTitle {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.1rem;
+  font-weight: 600;
+  font-family: "Raleway", sans-serif;
+}
+
 .mainContent {
   flex: 1;
+  min-height: 0;
   display: flex;
   width: 100%;
   position: relative;
   overflow: hidden;
+}
+
+.chatColumn {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
 }

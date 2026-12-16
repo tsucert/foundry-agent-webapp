@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { ThemeContextValue, ThemeType } from '../contexts/ThemeContext';
 import { darkTheme, lightTheme } from '../config/themes';
 
@@ -104,9 +104,9 @@ export const useThemeProvider = (): ThemeContextValue => {
     }
   }, []);
 
-  useEffect(() => {
-    // Update document color scheme for browser UI
+  useLayoutEffect(() => {
     if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = isDarkMode ? 'dark' : 'light';
       document.documentElement.style.colorScheme = isDarkMode ? 'dark' : 'light';
     }
   }, [isDarkMode]);

@@ -5,7 +5,7 @@ import {
   type ImperativeControlPluginRef,
 } from '@fluentui-copilot/react-copilot';
 import { Button, Toast, ToastTitle, Toaster, useId, useToastController, Text, makeStyles, tokens, Menu, MenuTrigger, MenuPopover, MenuList, MenuItem } from '@fluentui/react-components';
-import { Attach24Regular, Stop24Regular, MoreHorizontal24Regular, History24Regular, Settings24Regular, ChatAdd24Regular, ArrowDownload24Regular, Keyboard24Regular } from '@fluentui/react-icons';
+import { Attach24Regular, Stop24Regular, MoreHorizontal24Regular, Settings24Regular, ChatAdd24Regular, ArrowDownload24Regular, Keyboard24Regular } from '@fluentui/react-icons';
 import { FilePreview } from './FilePreview';
 import { VoiceInput } from './VoiceInput';
 import { MessageQueue } from './MessageQueue';
@@ -43,7 +43,6 @@ interface ChatInputProps {
   placeholder?: string;
   onOpenSettings?: () => void;
   onNewChat?: () => void;
-  onToggleSidebar?: () => void;
   onExportConversation?: () => void;
   onShowShortcuts?: () => void;
   hasMessages?: boolean;
@@ -73,7 +72,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   placeholder = "Type your message...",
   onOpenSettings,
   onNewChat,
-  onToggleSidebar,
   onExportConversation,
   onShowShortcuts,
   hasMessages = false,
@@ -411,11 +409,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               </MenuTrigger>
               <MenuPopover>
                 <MenuList>
-                  {onToggleSidebar && (
-                    <MenuItem icon={<History24Regular />} onClick={onToggleSidebar} disabled={disabled}>
-                      Conversation history
-                    </MenuItem>
-                  )}
                   {onExportConversation && (
                     <MenuItem icon={<ArrowDownload24Regular />} onClick={onExportConversation} disabled={disabled || !hasMessages}>
                       Export as Markdown

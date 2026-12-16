@@ -1,9 +1,59 @@
-/* Global resets and layout - Fluent UI handles theming */
+@import "@fontsource/raleway/300.css";
+@import "@fontsource/raleway/400.css";
+@import "@fontsource/raleway/600.css";
+
+/* Certarus Core tokens, shared with Internal Portal */
+:root,
+[data-theme="light"] {
+  --background-default-color: #ffffff;
+  --background-paper-color: #e5efc6;
+  --background-header-color: #789d4a;
+  --background-header-selected-color: #e5efc6;
+  --text-primary-color: #242424;
+  --text-secondary-color: #585858;
+  --text-on-header-color: #ffffff;
+  --text-on-primary: #1f2a13;
+  --divider-color: #b7db57;
+  --primary-main: #789d4a;
+  --primary-light: #b7db57;
+  --input-bg: #ffffff;
+  --background-card-color: #e5efc6;
+  --error-text-color: #c00;
+  --error-background-color: #ffe6e6;
+  --header-logo-chip-bg: rgba(255, 255, 255, 0.97);
+  --header-logo-chip-border: rgba(0, 0, 0, 0.1);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] {
+  --background-default-color: #585858;
+  --background-paper-color: #242424;
+  --background-header-color: #242424;
+  --background-header-selected-color: #789d4a;
+  --text-primary-color: #ffffff;
+  --text-secondary-color: #b7db57;
+  --text-on-header-color: #ffffff;
+  --text-on-primary: #1a2208;
+  --divider-color: #000000;
+  --primary-main: #b7db57;
+  --primary-light: #789d4a;
+  --input-bg: #242424;
+  --background-card-color: #242424;
+  --error-text-color: #f66;
+  --error-background-color: #4a2020;
+  --header-logo-chip-bg: rgba(255, 255, 255, 0.12);
+  --header-logo-chip-border: rgba(255, 255, 255, 0.18);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
   overflow: hidden;
+  font-family: "Raleway", "Segoe UI", sans-serif;
+  background-color: var(--background-default-color);
+  color: var(--text-primary-color);
 }
 
 #root {
@@ -11,5 +61,3 @@ body {
   height: 100vh;
   overflow: hidden;
 }
-
-
