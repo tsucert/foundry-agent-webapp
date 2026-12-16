@@ -8,9 +8,9 @@ public class ConversationsEndpointTests
     [TestMethod]
     public void LimitClamping_DefaultIs20()
     {
-        // Test: Math.Clamp(null ?? 20, 1, 100) == 20
+        // Test: Math.Clamp(null ?? 20, 1, 500) == 20
         int? limit = null;
-        var pageSize = Math.Clamp(limit ?? 20, 1, 100);
+        var pageSize = Math.Clamp(limit ?? 20, 1, 500);
         Assert.AreEqual(20, pageSize);
     }
 
@@ -18,23 +18,23 @@ public class ConversationsEndpointTests
     public void LimitClamping_MinIs1()
     {
         int? limit = 0;
-        var pageSize = Math.Clamp(limit ?? 20, 1, 100);
+        var pageSize = Math.Clamp(limit ?? 20, 1, 500);
         Assert.AreEqual(1, pageSize);
     }
 
     [TestMethod]
-    public void LimitClamping_MaxIs100()
+    public void LimitClamping_MaxIs500()
     {
-        int? limit = 500;
-        var pageSize = Math.Clamp(limit ?? 20, 1, 100);
-        Assert.AreEqual(100, pageSize);
+        int? limit = 800;
+        var pageSize = Math.Clamp(limit ?? 20, 1, 500);
+        Assert.AreEqual(500, pageSize);
     }
 
     [TestMethod]
     public void LimitClamping_NegativeClampedTo1()
     {
         int? limit = -5;
-        var pageSize = Math.Clamp(limit ?? 20, 1, 100);
+        var pageSize = Math.Clamp(limit ?? 20, 1, 500);
         Assert.AreEqual(1, pageSize);
     }
 

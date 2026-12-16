@@ -208,6 +208,99 @@ public class AgentFrameworkService : IDisposable
     }
 
     /// <summary>
+    /// Entra object id of the signed-in user, when the request carried a validated token.
+    /// Local dev with auth disabled has no user.
+    /// </summary>
+    private string? GetCurrentUserObjectId()
+    {
+        var user = _httpContextAccessor?.HttpContext?.User;
+        if (user?.Identity?.IsAuthenticated != true)
+            return null;
+
+        var objectId = user.FindFirst("oid")?.Value
+            ?? user.FindFirst("http://schemas.microsoft.com/identity/claims/objectidentifier")?.Value;
+        return string.IsNullOrWhiteSpace(objectId) ? null : objectId;
+    }
+
+    /// <summary>
+    /// Walk Foundry conversation pages (100 per call) until the requested count is filled.
+    /// In managed-identity mode, skip conversations that are not tagged for this user.
+    /// </summary>
+    private async Task CollectConversationsAsync(
+        List<ConversationSummary> conversations,
+        int fetchLimit,
+        AgentReference? agentFilter,
+        bool restrictToUser,
+        string? userId,
+        CancellationToken cancellationToken)
+    {
+        const int foundryPageSize = 100;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        string? after = null;
+
+        while (conversations.Count < fetchLimit)
+        {
+            var pageCount = 0;
+            string? lastId = null;
+            await foreach (var conv in GetConversationsClient().GetProjectConversationsAsync(
+                agentFilter,
+                limit: foundryPageSize,
+                order: "desc",
+                after: after,
+                before: null,
+                cancellationToken: cancellationToken))
+            {
+                pageCount++;
+                lastId = conv.Id;
+                if (!seen.Add(conv.Id))
+                    continue;
+
+                if (restrictToUser && !ConversationAccess.IsVisibleToUser(conv.Metadata, userId!))
+                    continue;
+
+                conversations.Add(new ConversationSummary
+                {
+                    Id = conv.Id,
+                    Title = conv.Metadata?.TryGetValue("title", out var title) == true ? title : null,
+                    CreatedAt = conv.CreatedAt.ToUnixTimeSeconds()
+                });
+
+                if (conversations.Count >= fetchLimit)
+                    break;
+            }
+
+            if (conversations.Count >= fetchLimit)
+                break;
+            // A short page, an empty page, or a client that already walked every page ends the list.
+            // pageCount above the requested page size means this call already followed further pages.
+            if (pageCount == 0
+                || lastId is null
+                || string.Equals(lastId, after, StringComparison.Ordinal)
+                || pageCount != foundryPageSize)
+                break;
+
+            after = lastId;
+        }
+    }
+
+    /// <summary>
+    /// In managed-identity mode, reject a conversation tagged for a different user.
+    /// Untagged conversations stay openable by id so existing links keep working.
+    /// </summary>
+    private async Task EnsureCurrentUserCanAccessAsync(string conversationId, CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserObjectId();
+        if (!ConversationAccess.RestrictsToSignedInUser(_useObo, userId))
+            return;
+
+        var conversation = await GetConversationsClient().GetProjectConversationAsync(
+            conversationId,
+            cancellationToken);
+        if (!ConversationAccess.CanOpen(conversation.Value.Metadata, userId, _useObo))
+            throw new UnauthorizedAccessException($"Conversation {conversationId} belongs to another user.");
+    }
+
+    /// <summary>
     /// Extract bearer token from the current HTTP request.
     /// </summary>
     private string? ExtractBearerToken()
@@ -824,6 +917,10 @@ public class AgentFrameworkService : IDisposable
             
             ProjectConversationCreationOptions conversationOptions = new();
 
+            var userId = GetCurrentUserObjectId();
+            if (userId != null)
+                conversationOptions.Metadata[ConversationAccess.UserIdMetadataKey] = userId;
+
             if (!string.IsNullOrEmpty(firstMessage))
             {
                 // Store title in metadata (truncate to 50 chars)
@@ -873,22 +970,13 @@ public class AgentFrameworkService : IDisposable
             var conversations = new List<ConversationSummary>();
             // Fetch limit+1 to detect if more conversations exist beyond the requested page
             var fetchLimit = limit + 1;
+            var userId = GetCurrentUserObjectId();
+            var restrictToUser = ConversationAccess.RestrictsToSignedInUser(_useObo, userId);
             AgentReference? agentFilter = _invokeViaAgentEndpoint
                 ? null
                 : new AgentReference(_agentId, resolvedVersion);
-            await foreach (var conv in GetConversationsClient().GetProjectConversationsAsync(
-                agentFilter, cancellationToken: cancellationToken))
-            {
-                conversations.Add(new ConversationSummary
-                {
-                    Id = conv.Id,
-                    Title = conv.Metadata?.TryGetValue("title", out var title) == true ? title : null,
-                    CreatedAt = conv.CreatedAt.ToUnixTimeSeconds()
-                });
-
-                if (conversations.Count >= fetchLimit)
-                    break;
-            }
+            await CollectConversationsAsync(
+                conversations, fetchLimit, agentFilter, restrictToUser, userId, cancellationToken);
 
             _logger.LogInformation("Found {Count} conversations", conversations.Count);
             return conversations;
@@ -912,6 +1000,7 @@ public class AgentFrameworkService : IDisposable
         try
         {
             _logger.LogInformation("Getting messages for conversation: {ConversationId}", conversationId);
+            await EnsureCurrentUserCanAccessAsync(conversationId, cancellationToken);
 
             var messages = new List<ConversationMessageInfo>();
 
@@ -952,13 +1041,14 @@ public class AgentFrameworkService : IDisposable
     /// TODO: The Azure.AI.Projects SDK does not expose a delete conversation API.
     /// This method is a stub that will need to be updated when the SDK adds delete support.
     /// </remarks>
-    public Task DeleteConversationAsync(string conversationId, CancellationToken cancellationToken = default)
+    public async Task DeleteConversationAsync(string conversationId, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         _logger.LogWarning(
             "DeleteConversationAsync is not yet supported by the SDK. ConversationId: {ConversationId}",
             conversationId);
+        await EnsureCurrentUserCanAccessAsync(conversationId, cancellationToken);
 
         // TODO: Replace with actual SDK call when available.
         // The ProjectConversationsClient currently only supports Create, Get, List, and Update.

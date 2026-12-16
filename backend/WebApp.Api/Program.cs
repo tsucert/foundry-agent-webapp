@@ -436,12 +436,13 @@ app.MapGet("/api/conversations", async (
     int? limit,
     CancellationToken cancellationToken) =>
 {
-    // MI mode: conversations are agent-scoped, not user-scoped.
-    // All authenticated users see all conversations for this agent.
-    // This is by-design — OBO mode (ENTRA_BACKEND_CLIENT_ID set) scopes per-user.
+    // OBO lists Foundry conversations for the signed-in user.
+    // MI shares one Foundry identity, so the service returns only conversations
+    // tagged with that user's Entra object id. The Foundry page size is 100;
+    // the service walks further pages up to this cap.
     try
     {
-        var pageSize = Math.Clamp(limit ?? 20, 1, 100);
+        var pageSize = Math.Clamp(limit ?? 20, 1, 500);
         var conversations = await agentService.ListConversationsAsync(pageSize, cancellationToken);
         var hasMore = conversations.Count > pageSize;
         if (hasMore)
@@ -474,6 +475,14 @@ app.MapGet("/api/conversations/{conversationId}/messages", async (
         var messages = await agentService.GetConversationMessagesAsync(conversationId, cancellationToken);
         return Results.Ok(messages);
     }
+    catch (UnauthorizedAccessException)
+    {
+        return Results.Problem(
+            title: "Forbidden",
+            detail: "You do not have access to this conversation.",
+            statusCode: 403
+        );
+    }
     catch (Exception ex)
     {
         var errorResponse = ErrorResponseFactory.CreateFromException(ex, 500, environment.IsDevelopment());
@@ -499,6 +508,14 @@ app.MapDelete("/api/conversations/{conversationId}", async (
     {
         await agentService.DeleteConversationAsync(conversationId, cancellationToken);
         return Results.NoContent();
+    }
+    catch (UnauthorizedAccessException)
+    {
+        return Results.Problem(
+            title: "Forbidden",
+            detail: "You do not have access to this conversation.",
+            statusCode: 403
+        );
     }
     catch (NotSupportedException)
     {

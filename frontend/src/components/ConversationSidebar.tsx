@@ -34,8 +34,9 @@ const useStyles = makeStyles({
     display: 'flex',
     flexDirection: 'column',
     boxSizing: 'border-box',
-    backgroundColor: tokens.colorNeutralBackground2,
-    borderRight: `1px solid ${tokens.colorNeutralStroke2}`,
+    backgroundColor: 'var(--background-header-color)',
+    color: 'var(--text-on-header-color)',
+    fontFamily: '"Raleway", sans-serif',
   },
   body: {
     flex: 1,
@@ -48,10 +49,24 @@ const useStyles = makeStyles({
     marginBottom: tokens.spacingVerticalS,
     marginLeft: tokens.spacingHorizontalM,
     marginRight: tokens.spacingHorizontalM,
+    color: 'var(--text-on-header-color)',
+    fontFamily: '"Raleway", sans-serif',
   },
   newChatButton: {
     width: '100%',
     marginBottom: tokens.spacingVerticalM,
+    backgroundColor: 'var(--background-header-selected-color)',
+    color: 'var(--text-primary-color)',
+    border: '1px solid transparent',
+    fontFamily: '"Raleway", sans-serif',
+    ':hover': {
+      backgroundColor: 'var(--primary-light)',
+      color: 'var(--text-primary-color)',
+    },
+    ':hover:active': {
+      backgroundColor: 'var(--primary-light)',
+      color: 'var(--text-primary-color)',
+    },
   },
   conversationList: {
     display: 'flex',
@@ -66,15 +81,21 @@ const useStyles = makeStyles({
     cursor: 'pointer',
     border: 'none',
     backgroundColor: 'transparent',
+    color: 'var(--text-on-header-color)',
     width: '100%',
     textAlign: 'left',
     gap: tokens.spacingHorizontalS,
+    fontFamily: '"Raleway", sans-serif',
     '&:hover': {
-      backgroundColor: tokens.colorNeutralBackground1Hover,
+      backgroundColor: 'rgba(255, 255, 255, 0.1)',
     },
   },
   conversationItemActive: {
-    backgroundColor: tokens.colorNeutralBackground1Selected,
+    backgroundColor: 'var(--background-header-selected-color)',
+    color: 'var(--text-primary-color)',
+    '&:hover': {
+      backgroundColor: 'var(--background-header-selected-color)',
+    },
   },
   conversationContent: {
     flex: 1,
@@ -87,13 +108,18 @@ const useStyles = makeStyles({
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
+    color: 'inherit',
+    fontFamily: '"Raleway", sans-serif',
   },
   conversationDate: {
     fontSize: tokens.fontSizeBase100,
-    color: tokens.colorNeutralForeground3,
+    color: 'inherit',
+    opacity: 0.75,
+    fontFamily: '"Raleway", sans-serif',
   },
   deleteButton: {
     flexShrink: 0,
+    color: 'inherit',
     opacity: 0,
     '.conversation-item:hover &, .conversation-item:focus-within &': {
       opacity: 1,
@@ -108,7 +134,7 @@ const useStyles = makeStyles({
     alignItems: 'center',
     justifyContent: 'center',
     padding: tokens.spacingVerticalXXL,
-    color: tokens.colorNeutralForeground3,
+    color: 'var(--text-on-header-color)',
     textAlign: 'center',
   },
   spinnerContainer: {
@@ -119,9 +145,12 @@ const useStyles = makeStyles({
   loadMoreButton: {
     width: '100%',
     marginTop: tokens.spacingVerticalS,
+    color: 'var(--text-on-header-color)',
   },
   searchBox: {
     marginBottom: tokens.spacingVerticalS,
+    backgroundColor: 'var(--input-bg)',
+    color: 'var(--text-primary-color)',
   },
   noResults: {
     display: 'flex',
@@ -129,7 +158,7 @@ const useStyles = makeStyles({
     alignItems: 'center',
     justifyContent: 'center',
     padding: tokens.spacingVerticalL,
-    color: tokens.colorNeutralForeground3,
+    color: 'var(--text-on-header-color)',
     textAlign: 'center',
   },
 });
@@ -200,7 +229,7 @@ export const ConversationSidebar: React.FC<ConversationSidebarProps> = ({
       <Text weight="semibold" className={styles.title}>Conversations</Text>
       <div className={styles.body}>
         <Button
-          appearance="primary"
+          appearance="secondary"
           icon={<ChatAdd24Regular />}
           className={styles.newChatButton}
           onClick={onNewChat}
